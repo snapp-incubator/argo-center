@@ -47,6 +47,7 @@ func New(c *cache.Cache, static fs.FS, authn *auth.Authenticator, auditLog *audi
 	s.mux.HandleFunc("GET /api/audit/users", s.auditUsers)
 	s.mux.HandleFunc("POST /api/apps/{name}/sync", s.sync)
 	s.mux.HandleFunc("DELETE /api/apps/{name}/operation", s.terminate)
+	s.mux.HandleFunc("GET /api/apps/{name}/target-revision", s.revisionSuggestions)
 	s.mux.HandleFunc("PUT /api/apps/{name}/target-revision", s.targetRevision)
 	s.mux.HandleFunc("GET /api/clusters", s.clusters)
 	s.mux.HandleFunc("GET /api/apps", s.apps)
@@ -243,6 +244,30 @@ func (s *Server) terminate(w http.ResponseWriter, r *http.Request) {
 
 // defaultTargetRevision is what ArgoCD tracks when spec.source.targetRevision is empty.
 const defaultTargetRevision = "HEAD"
+
+func (s *Server) revisionSuggestions(w http.ResponseWriter, r *http.Request) {
+	src, summary, ok := s.target(w, r)
+	if !ok {
+		return
+	}
+	revisions := []string{}
+	if !summary.MultiSource && summary.RepoURL != "" {
+		project := cmp.Or(summary.Project, "default")
+		options, err := src.Client.RepositoryRevisions(r.Context(), summary.RepoURL, project, summary.Chart)
+		if err != nil {
+			upstreamError(w, src.Key, err)
+			return
+		}
+		seen := make(map[string]bool, len(options))
+		for _, rev := range options {
+			if !seen[rev] && validRevision(rev) == nil {
+				revisions = append(revisions, rev)
+				seen[rev] = true
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, revisions)
+}
 
 // targetRevision changes the revision the app tracks on one cluster (spec.source.targetRevision).
 // It does not sync: ArgoCD compares the app with the new revision, and the change is then reviewed

@@ -66,6 +66,7 @@ accounts.argo-center: apiKey
 p, role:argo-center, applications, get, */*, allow
 p, role:argo-center, applications, sync, */*, allow
 p, role:argo-center, applications, update, */*, allow   # only for "Change revision…"
+p, role:argo-center, repositories, get, *, allow         # for revision suggestions
 g, argo-center, role:argo-center
 ```
 
@@ -95,13 +96,15 @@ the cluster card.
 
 ## Changing the tracked revision
 
-**Change revision…** on an app sets the revision it tracks (`spec.source.targetRevision`) to a
-branch, tag or commit instead of `HEAD`, on the clusters you tick. Nothing is synced: ArgoCD compares
-each cluster with the new revision, and you review the diff and sync as usual. Enter `HEAD` to go
-back to the default branch. Notes:
+Use **Change revision…** on a cluster card to update that cluster. Use the app header button to
+update the clusters you select. The global dialog suggests revisions available on all selected
+clusters. You can also enter a revision directly, such as a commit SHA or `HEAD` for the default
+Git branch. ArgoCD compares each changed cluster with the new revision.
 
 - The token needs the `applications, update` right (see [Tokens](#tokens)). Without it ArgoCD
   refuses the change and everything else keeps working.
+- Suggestions use the ArgoCD token's `repositories, get` right for the app's repository. You can
+  still enter revisions directly when suggestions are unavailable.
 - With auto-sync on, ArgoCD deploys the new revision by itself; the dialog warns about it.
 - If the Application is itself created from Git (app-of-apps, ApplicationSet), ArgoCD may set the
   revision back. Change it in Git in that case.

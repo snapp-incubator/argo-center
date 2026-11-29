@@ -14,13 +14,14 @@ type AppSummary struct {
 	Namespace string `json:"namespace"`
 	Project   string `json:"project"`
 
-	// MultiSource is set for apps with spec.sources; RepoURL, Path and TargetRevision are then empty.
+	// MultiSource is set for apps with spec.sources; the single-source fields are then empty.
 	MultiSource bool `json:"multiSource,omitempty"`
 	// AutoSync is set when ArgoCD syncs the app by itself; such apps cannot be synced to a pinned revision.
 	AutoSync bool `json:"autoSync,omitempty"`
 
 	RepoURL        string `json:"repoURL"`
 	Path           string `json:"path"`
+	Chart          string `json:"chart,omitempty"`
 	TargetRevision string `json:"targetRevision"`
 
 	// SyncStatus is Synced, OutOfSync or Unknown.
@@ -65,7 +66,7 @@ func Summarize(app argocd.Application, argoBaseURL string) AppSummary {
 		s.ArgoURL = argoBaseURL + "/applications/" + url.PathEscape(app.Metadata.Namespace) + "/" + url.PathEscape(app.Metadata.Name)
 	}
 	if src := app.Spec.Source; src != nil {
-		s.RepoURL, s.Path, s.TargetRevision = src.RepoURL, src.Path, src.TargetRevision
+		s.RepoURL, s.Path, s.Chart, s.TargetRevision = src.RepoURL, src.Path, src.Chart, src.TargetRevision
 	}
 	s.MultiSource = app.Spec.Source == nil && len(app.Spec.Sources) > 0
 	s.AutoSync = app.Spec.SyncPolicy != nil && app.Spec.SyncPolicy.Automated != nil

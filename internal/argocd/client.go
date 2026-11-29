@@ -195,6 +195,51 @@ func (c *Client) GetApplication(ctx context.Context, app, appNamespace string) (
 	return &a, nil
 }
 
+// RepositoryRevisions lists suggestions for the app's source using ArgoCD's repository credentials.
+// The token needs the `repositories, get` right.
+func (c *Client) RepositoryRevisions(ctx context.Context, repoURL, project, chart string) ([]string, error) {
+	endpoint := "refs"
+	switch {
+	case chart != "":
+		endpoint = "helmcharts"
+	case strings.HasPrefix(repoURL, "oci://"):
+		endpoint = "oci-tags"
+	}
+	resp, err := c.do(ctx, c.api, "/api/v1/repositories/"+url.PathEscape(repoURL)+"/"+endpoint,
+		url.Values{"appProject": {project}})
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	var body struct {
+		Branches []string `json:"branches"`
+		Tags     []string `json:"tags"`
+		Items    []struct {
+			Name     string   `json:"name"`
+			Versions []string `json:"versions"`
+		} `json:"items"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		return nil, fmt.Errorf("decode repository revisions: %w", err)
+	}
+
+	switch endpoint {
+	case "refs":
+		revisions := append([]string{"HEAD"}, body.Branches...)
+		return append(revisions, body.Tags...), nil
+	case "oci-tags":
+		return body.Tags, nil
+	default:
+		for _, item := range body.Items {
+			if item.Name == chart {
+				return item.Versions, nil
+			}
+		}
+		return nil, nil
+	}
+}
+
 // SetTargetRevision changes the revision the application tracks (spec.source.targetRevision) to a
 // branch, tag or commit, and returns the updated application. ArgoCD compares the app with the new
 // revision by itself afterwards. The token needs the `applications, update` right.

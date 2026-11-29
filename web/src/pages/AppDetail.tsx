@@ -50,7 +50,7 @@ export function AppDetail() {
   const { state: refreshing, refresh } = useRefresh(name);
   const latestRollout = useLatestRollout(name);
   const [rolloutOpen, setRolloutOpen] = useState(false);
-  const [revisionOpen, setRevisionOpen] = useState(false);
+  const [revisionDialog, setRevisionDialog] = useState<{ opened: boolean; cluster?: string }>({ opened: false });
 
   const crumbs = (
     <nav aria-label="Breadcrumb" className={classes.crumbs}>
@@ -113,7 +113,7 @@ export function AppDetail() {
             onRefresh={(hard) => refresh(present, hard)}
           />
           {singleSource.length > 0 && (
-            <Button variant="default" onClick={() => setRevisionOpen(true)}>
+            <Button variant="default" onClick={() => setRevisionDialog({ opened: true })}>
               Change revision…
             </Button>
           )}
@@ -137,8 +137,9 @@ export function AppDetail() {
         app={name}
         clusters={clusters.data}
         cells={app.data.cells}
-        opened={revisionOpen}
-        onClose={() => setRevisionOpen(false)}
+        cluster={revisionDialog.cluster}
+        opened={revisionDialog.opened}
+        onClose={() => setRevisionDialog((dialog) => ({ ...dialog, opened: false }))}
         onChanged={(keys) => refresh(keys)}
       />
 
@@ -154,6 +155,7 @@ export function AppDetail() {
           summary={app.data.cells[c.key]}
           refreshState={refreshing[c.key]}
           onRefresh={(hard) => refresh([c.key], hard)}
+          onChangeRevision={() => setRevisionDialog({ opened: true, cluster: c.key })}
           rolloutID={rolloutRunningOn(c.key)}
         />
       ))}
@@ -224,6 +226,7 @@ function ClusterCard({
   summary,
   refreshState,
   onRefresh,
+  onChangeRevision,
   rolloutID,
 }: {
   app: string;
@@ -231,6 +234,7 @@ function ClusterCard({
   summary?: AppSummary;
   refreshState?: RefreshState;
   onRefresh: (hard: boolean) => void;
+  onChangeRevision: () => void;
   /** Set while a running rollout includes this cluster; single-cluster sync is blocked meanwhile. */
   rolloutID?: number;
 }) {
@@ -268,6 +272,11 @@ function ClusterCard({
               <ExternalIcon />
             </Anchor>
             <RefreshButton label="Refresh" state={refreshState} onRefresh={onRefresh} />
+            {!summary.multiSource && (
+              <Button variant="default" onClick={onChangeRevision}>
+                Change revision…
+              </Button>
+            )}
             {running ? (
               <TerminateButton app={app} cluster={cluster.key} />
             ) : (

@@ -30,6 +30,7 @@ type AppSpec struct {
 type AppSource struct {
 	RepoURL        string `json:"repoURL"`
 	Path           string `json:"path"`
+	Chart          string `json:"chart"`
 	TargetRevision string `json:"targetRevision"`
 }
 

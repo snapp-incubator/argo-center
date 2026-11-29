@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 
 // Mirrors internal/cache types.
 
@@ -23,6 +23,7 @@ export interface AppSummary {
   autoSync?: boolean;
   repoURL: string;
   path: string;
+  chart?: string;
   targetRevision: string;
   syncStatus: 'Synced' | 'OutOfSync' | 'Unknown' | '';
   revision: string;
@@ -169,11 +170,16 @@ export function login() {
   window.location.assign(`/auth/login?return=${encodeURIComponent(location.pathname + location.search)}`);
 }
 
-async function request<T>(method: string, path: string, payload?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, payload?: unknown, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (method !== 'GET') headers['X-Requested-With'] = 'argo-center';
   if (payload !== undefined) headers['Content-Type'] = 'application/json';
-  const res = await fetch(path, { method, headers, body: payload === undefined ? undefined : JSON.stringify(payload) });
+  const res = await fetch(path, {
+    method,
+    headers,
+    signal,
+    body: payload === undefined ? undefined : JSON.stringify(payload),
+  });
   if (res.status === 401) {
     login();
     throw new Error('Login required');
@@ -184,7 +190,7 @@ async function request<T>(method: string, path: string, payload?: unknown): Prom
   return body as T;
 }
 
-const getJSON = <T>(path: string) => request<T>('GET', path);
+const getJSON = <T>(path: string, signal?: AbortSignal) => request<T>('GET', path, undefined, signal);
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: () => getJSON<Me>('/api/me') });
 
@@ -238,6 +244,19 @@ export const syncApp = (name: string, cluster: string, opts: SyncOptions) =>
 
 export const terminateOperation = (name: string, cluster: string) =>
   request<void>('DELETE', appPath(name, cluster, 'operation'));
+
+export const useRevisionSuggestions = (name: string, clusters: ClusterState[], cells: Record<string, AppSummary>) =>
+  useQueries({
+    queries: clusters.map(({ key }) => {
+      const { project, repoURL, chart } = cells[key];
+      return {
+        queryKey: ['revision-suggestions', name, key, project, repoURL, chart],
+        queryFn: ({ signal }: { signal: AbortSignal }) => getJSON<string[]>(appPath(name, key, 'target-revision'), signal),
+        staleTime: 60_000,
+        retry: false,
+      };
+    }),
+  });
 
 /** Changes the revision the app tracks on one cluster (a branch, tag or commit). Does not sync. */
 export const setTargetRevision = (name: string, cluster: string, targetRevision: string) =>
@@ -321,6 +340,7 @@ export function useRefresh(name: string) {
 /**
  * Subscribes to the server's event stream and refetches active queries when anything changes.
  * Refetches are throttled to one per second, since ArgoCD can emit bursts of events.
+ * Diffs and repository suggestions have their own refresh rules.
  * Returns whether the stream is currently connected.
  */
 export function useLiveUpdates(): boolean {
@@ -334,7 +354,9 @@ export function useLiveUpdates(): boolean {
       if (timer !== undefined) return;
       timer = window.setTimeout(() => {
         timer = undefined;
-        queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'diff' });
+        queryClient.invalidateQueries({
+          predicate: (q) => q.queryKey[0] !== 'diff' && q.queryKey[0] !== 'revision-suggestions',
+        });
       }, 1000);
     };
 
